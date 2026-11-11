@@ -1,5 +1,5 @@
 import {
-  collection, addDoc, updateDoc, deleteDoc, doc,
+  collection, addDoc, updateDoc, deleteDoc, doc, getDoc,
   query, where, orderBy, onSnapshot, Timestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -59,17 +59,39 @@ export const updateEventExpense = async (
   expenseId: string,
   data: Partial<EventExpenseRecord>
 ) => {
-  const result = validateAndCleanEventExpense({ ...data, id: expenseId });
+  const docRef = doc(db, COLLECTION, expenseId);
+  const snapshot = await getDoc(docRef);
+  if (!snapshot.exists()) {
+    const error = new Error('Despesa não encontrada: ' + expenseId);
+    console.error('[EventExpenses] Erro ao atualizar despesa:', error.message);
+    throw error;
+  }
+
+  // updateEventExpense recebe apenas os campos alterados (ex.: status). O
+  // validador exige o registro completo, então mesclamos com o documento atual.
+  const existing = snapshot.data() as Partial<EventExpenseRecord>;
+  const definedFields = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined)
+  ) as Partial<EventExpenseRecord>;
+  const result = validateAndCleanEventExpense({ ...existing, ...definedFields, id: expenseId });
   if (!result.success) {
+    console.error('[EventExpenses] Validação falhou ao atualizar despesa:', {
+      id: expenseId,
+      camposInvalidos: result.errors,
+      camposEnviados: definedFields,
+      registroCompleto: { ...existing, ...definedFields, id: expenseId },
+    });
     const error = new Error('Validação falhou: ' + result.errors?.join(', '));
-    console.error('[EventExpenses] Validação falhou ao atualizar despesa:', error.message);
     throw error;
   }
   const dataObj = { ...result.data } as Record<string, unknown>;
   delete dataObj.id;
   delete dataObj.createdAt;
   delete dataObj.updatedAt;
-  await updateDoc(doc(db, COLLECTION, expenseId), {
+  Object.entries(definedFields).forEach(([key, value]) => {
+    if ((value === '' || value === null) && !(key in dataObj)) dataObj[key] = value;
+  });
+  await updateDoc(docRef, {
     ...dataObj,
     updatedAt: Timestamp.now(),
   });

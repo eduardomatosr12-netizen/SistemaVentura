@@ -147,9 +147,27 @@ const Financeiro = () => {
 
   const activeFilters = viewMode === 'receitas' ? filtersReceitas : filtersDespesas;
 
-  const parseBRL = (val: string): number => {
-    if (!val) return 0;
-    const clean = val.replace(/R\$\s*/g, '').replace(/\./g, '').replace(',', '.').trim();
+  const parseBRL = (val: string | number | null | undefined): number => {
+    if (val === null || val === undefined || val === '') return 0;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+
+    const clean = String(val).replace(/[^\d,.-]/g, '').trim();
+    if (!clean) return 0;
+
+    // Formato pt-BR (com vírgula decimal): remove separador de milhar.
+    if (clean.includes(',')) {
+      return parseFloat(clean.replace(/\./g, '').replace(',', '.')) || 0;
+    }
+
+    // Vários pontos = separadores de milhar.
+    const parts = clean.split('.');
+    if (parts.length > 2) return parseFloat(parts.join('')) || 0;
+
+    // Um único ponto com 3 casas após um bloco de 1-3 dígitos = milhar.
+    if (parts.length === 2 && parts[1].length === 3 && /^\d{1,3}$/.test(parts[0])) {
+      return parseFloat(parts.join('')) || 0;
+    }
+
     return parseFloat(clean) || 0;
   };
 
@@ -157,11 +175,83 @@ const Financeiro = () => {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
   };
 
-  const formatDate = (dateStr: string) => {
-    if (!dateStr || dateStr === '—') return dateStr;
-    const [y, m, d] = dateStr.split('-');
-    if (!y || !m || !d) return dateStr;
+  /**
+   * Converte datas antigas do Firestore (Timestamp, ISO, dd/mm/yyyy) para o
+   * formato aceito por <input type="date">: YYYY-MM-DD.
+   */
+  const toDateInputValue = (value: unknown): string => {
+    if (value === null || value === undefined || value === '') return '';
+
+    if (value instanceof Date) {
+      if (isNaN(value.getTime())) return '';
+      const y = value.getFullYear();
+      const m = String(value.getMonth() + 1).padStart(2, '0');
+      const d = String(value.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    if (typeof value === 'object' && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+      try {
+        return toDateInputValue((value as { toDate: () => Date }).toDate());
+      } catch {
+        return '';
+      }
+    }
+
+    if (typeof value === 'number') {
+      return toDateInputValue(new Date(value));
+    }
+
+    const raw = String(value).trim();
+    if (!raw) return '';
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+    const isoMatch = raw.match(/^(\d{4}-\d{2}-\d{2})T/);
+    if (isoMatch) return isoMatch[1];
+
+    const brMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+
+    const parsed = new Date(raw);
+    if (isNaN(parsed.getTime())) return '';
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const formatDate = (dateValue: unknown) => {
+    if (!dateValue || dateValue === '—') {
+      return typeof dateValue === 'string' ? dateValue : '';
+    }
+    const normalized = toDateInputValue(dateValue);
+    if (!normalized) return String(dateValue);
+    const [y, m, d] = normalized.split('-');
+    if (!y || !m || !d) return String(dateValue);
     return `${d}/${m}/${y}`;
+  };
+
+  const toAmountInputValue = (value: unknown): string => {
+    const parsed = parseBRL(value as string | number | null | undefined);
+    return Number.isFinite(parsed) ? parsed.toFixed(2).replace('.', ',') : '';
+  };
+
+  const normalizeExpenseStatus = (value: unknown): Expense['status'] => {
+    const status = String(value ?? '').trim().toLowerCase();
+    if (status === 'pago') return 'Pago';
+    if (status === 'cancelado' || status === 'cancelada') return 'Cancelado';
+    return 'Pendente';
+  };
+
+  const normalizeExpenseType = (value: unknown): 'fixa' | 'variavel' => {
+    return String(value ?? '').trim().toLowerCase() === 'fixa' ? 'fixa' : 'variavel';
+  };
+
+  const normalizePaymentMethod = (value: unknown): string => {
+    const method = String(value ?? '').trim().toLowerCase();
+    if (method === 'cartão' || method === 'cartao') return 'credito';
+    return method;
   };
 
   const parseDateSafe = (dateStr: string): Date => {
@@ -384,6 +474,7 @@ const Financeiro = () => {
           paidDate: t.paidDate ? formatDate(t.paidDate) : undefined,
           status: t.status as Expense['status'],
           paymentMethod: t.paymentMethod,
+          installments: t.installments,
           expenseType: (t.expenseType as Expense['expenseType']) || 'variavel',
           recurrence: t.recurrence as Expense['recurrence'],
           dueDay: t.dueDay,
@@ -615,7 +706,44 @@ const Financeiro = () => {
     
   const handleOpenExpenseModal = (expense?: Expense) => {
     if (expense) {
-      setEditingExpense(expense);
+      const raw = transactions.find(t => t.id === expense.id);
+
+      if (raw) {
+        console.log('[Finance] Carregando despesa para edição:', {
+          id: raw.id,
+          dadosFirestore: raw,
+        });
+        setEditingExpense({
+          ...expense,
+          id: raw.id!,
+          category: raw.category || expense.category || 'outros',
+          description: raw.description || expense.description || '',
+          amount: toAmountInputValue(raw.amount ?? expense.amount),
+          date: toDateInputValue(raw.date ?? expense.date),
+          paidDate: raw.paidDate ? toDateInputValue(raw.paidDate) : '',
+          status: normalizeExpenseStatus(raw.status ?? expense.status),
+          paymentMethod: normalizePaymentMethod(raw.paymentMethod ?? expense.paymentMethod),
+          installments: raw.installments ?? expense.installments,
+          expenseType: normalizeExpenseType(raw.expenseType ?? expense.expenseType),
+          recurrence: raw.recurrence as Expense['recurrence'],
+          dueDay: raw.dueDay,
+          parentId: raw.parentId,
+          origemEventoId: raw.origemEventoId,
+          lastModifiedBy: raw.lastModifiedBy,
+        });
+      } else {
+        // Fallback para registros antigos que não estão mais na lista em memória.
+        console.warn('[Finance] Transação não encontrada na lista, usando dados exibidos:', expense);
+        setEditingExpense({
+          ...expense,
+          amount: toAmountInputValue(expense.amount),
+          date: toDateInputValue(expense.date),
+          paidDate: expense.paidDate ? toDateInputValue(expense.paidDate) : '',
+          status: normalizeExpenseStatus(expense.status),
+          paymentMethod: normalizePaymentMethod(expense.paymentMethod),
+          expenseType: normalizeExpenseType(expense.expenseType),
+        });
+      }
       setIsNewExpense(false);
     } else {
       const defaultType: 'fixa' | 'variavel' = activeTab === 'fixas' ? 'fixa' : 'variavel';
@@ -656,77 +784,125 @@ const Financeiro = () => {
     e.preventDefault();
     if (!editingExpense) return;
 
+    // Normaliza os dados antes de validar. Registros antigos podem ter data em
+    // dd/mm/yyyy, Timestamp do Firestore, valor formatado ("R$ 1.234,56"), etc.
+    const description = (editingExpense.description || '').trim();
+    const category = (editingExpense.category || '').trim() || 'outros';
+    const date = toDateInputValue(editingExpense.date);
+    const paidDate = editingExpense.paidDate ? toDateInputValue(editingExpense.paidDate) : '';
     const amountValue = parseBRL(editingExpense.amount);
-    const isFixa = editingExpense.expenseType === 'fixa';
+    const status = normalizeExpenseStatus(editingExpense.status);
+    const expenseType = normalizeExpenseType(editingExpense.expenseType);
+    const isFixa = expenseType === 'fixa';
     const expenseTypeToSet = isFixa ? 'fixa' : 'variavel';
-      
+    const paymentMethod = normalizePaymentMethod(editingExpense.paymentMethod);
+
+    const validationErrors: string[] = [];
+    if (!description) validationErrors.push('descrição: obrigatória');
+    if (!date) validationErrors.push('data de vencimento: obrigatória ou inválida');
+    if (String(editingExpense.amount ?? '').trim() === '' || !Number.isFinite(amountValue) || amountValue < 0) {
+      validationErrors.push('valor: deve ser um número válido (maior ou igual a zero)');
+    }
+    if (!EXPENSE_STATUSES.includes(status)) validationErrors.push('status: inválido');
+
+    if (validationErrors.length > 0) {
+      console.error('[Finance] Validação da despesa falhou:', {
+        camposInvalidos: validationErrors,
+        dadosOriginais: editingExpense,
+        dadosNormalizados: {
+          description,
+          category,
+          amount: amountValue,
+          date,
+          paidDate,
+          status,
+          paymentMethod,
+          expenseType,
+        },
+      });
+      alert(`Erro ao salvar despesa. Corrija os campos abaixo:\n\n${validationErrors.map(err => `• ${err}`).join('\n')}`);
+      return;
+    }
+
+    const lastModifiedBy = employeeName || (role === 'admin' ? 'Administrador' : 'Funcionário');
+    const basePayload = {
+      type: 'despesa' as const,
+      description,
+      category,
+      amount: amountValue,
+      date,
+      status,
+      paymentMethod: paymentMethod || 'pix',
+      expenseType: expenseTypeToSet,
+      installments: editingExpense.installments || '',
+      paidDate,
+      lastModifiedBy,
+    };
+
     if (isNewExpense) {
       try {
         if (isFixa && editingExpense.recurrence) {
           const parentId = generateUUID();
-          const dates = getNextRecurrenceDates(editingExpense.date, editingExpense.recurrence, editingExpense.dueDay);
-          for (const date of dates) {
+          const dates = getNextRecurrenceDates(date, editingExpense.recurrence, editingExpense.dueDay);
+          for (const recurrenceDate of dates) {
             await addTransaction({
-              type: 'despesa',
-              description: editingExpense.description,
-              category: editingExpense.category,
-              amount: amountValue,
-              date,
+              ...basePayload,
+              date: recurrenceDate,
               status: 'Pendente',
               source: 'manual',
-              paymentMethod: editingExpense.paymentMethod || 'pix',
               expenseType: 'fixa',
               recurrence: editingExpense.recurrence,
               dueDay: editingExpense.dueDay,
               parentId,
-              lastModifiedBy: employeeName || (role === 'admin' ? 'Administrador' : 'Funcionário'),
             });
           }
         } else {
           const payload: Record<string, unknown> = {
-            type: 'despesa',
-            description: editingExpense.description,
-            category: editingExpense.category,
-            amount: amountValue,
-            date: editingExpense.date,
-            status: editingExpense.status,
+            ...basePayload,
             source: 'manual',
-            paymentMethod: editingExpense.paymentMethod || 'pix',
             expenseType: 'variavel',
-            lastModifiedBy: employeeName || (role === 'admin' ? 'Administrador' : 'Funcionário'),
           };
           if (editingExpense.origemEventoId) payload.origemEventoId = editingExpense.origemEventoId;
-          if (editingExpense.paidDate) payload.paidDate = editingExpense.paidDate;
-          await addTransaction(payload as any);
+          if (paidDate) payload.paidDate = paidDate;
+          console.log('[Finance] Criando despesa:', payload);
+          await addTransaction(payload as Parameters<typeof addTransaction>[0]);
         }
       } catch (err) {
-        console.error('[Finance] Erro ao salvar despesa:', err);
-        alert('Erro ao salvar despesa. Verifique o console para detalhes.');
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[Finance] Erro ao salvar despesa:', { payload: basePayload, error: err });
+        alert(`Erro ao salvar despesa: ${message}`);
         return;
       }
     } else {
+      const updatePayload: Record<string, unknown> = {
+        ...basePayload,
+        // Garante que todos os campos obrigatórios sejam enviados também na
+        // edição (type era o campo ausente que quebrava a validação).
+        type: 'despesa',
+        // Strings vazias/null limpam vínculos e campos opcionais removidos.
+        paidDate,
+        installments: editingExpense.installments || '',
+        origemEventoId: editingExpense.origemEventoId || null,
+      };
+      if (isFixa) {
+        updatePayload.recurrence = editingExpense.recurrence || 'mensal';
+        updatePayload.dueDay = editingExpense.dueDay || 1;
+      } else {
+        updatePayload.recurrence = '';
+        updatePayload.dueDay = null;
+      }
+
       try {
-        const updatePayload: Record<string, unknown> = {
-          description: editingExpense.description,
-          category: editingExpense.category,
-          amount: amountValue,
-          date: editingExpense.date,
-          status: editingExpense.status,
-          paymentMethod: editingExpense.paymentMethod,
-          expenseType: editingExpense.expenseType,
-          lastModifiedBy: employeeName || (role === 'admin' ? 'Administrador' : 'Funcionário'),
-        };
-        if (isFixa) {
-          updatePayload.recurrence = editingExpense.recurrence;
-          updatePayload.dueDay = editingExpense.dueDay;
-        }
-        if (editingExpense.origemEventoId) updatePayload.origemEventoId = editingExpense.origemEventoId;
-        if (editingExpense.paidDate) updatePayload.paidDate = editingExpense.paidDate;
-        if (editingExpense.installments) updatePayload.installments = editingExpense.installments;
-        await updateTransaction(editingExpense.id, updatePayload as any);
+        console.log('[Finance] Atualizando despesa:', { id: editingExpense.id, payload: updatePayload });
+        await updateTransaction(editingExpense.id, updatePayload as Parameters<typeof updateTransaction>[1]);
       } catch (err) {
-        console.error('[Finance] Erro ao atualizar despesa:', err);
-        alert('Erro ao atualizar despesa. Verifique o console para detalhes.');
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[Finance] Erro ao atualizar despesa:', {
+          id: editingExpense.id,
+          payload: updatePayload,
+          error: err,
+        });
+        alert(`Erro ao atualizar despesa: ${message}`);
         return;
       }
     }
