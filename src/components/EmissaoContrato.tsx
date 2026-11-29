@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, MessageCircle, Lock, AlertCircle, User, CalendarDays, Package, CreditCard, PenLine, Plus, Check, Sparkles, X } from 'lucide-react';
+import { FileText, MessageCircle, Lock, AlertCircle, User, Building2, CalendarDays, Package, CreditCard, PenLine, Plus, Check, Sparkles, X } from 'lucide-react';
 import {
   generateContractPDF, formatNumberBR, numberToExtensoBRL, formatShortDateRange, CONTRACTOR,
   buildServicesTerm, formatServicesList,
@@ -19,6 +19,9 @@ interface Props {
   onWhatsappChange?: (value: string) => void;
   onCpfChange?: (value: string) => void;
   onRgChange?: (value: string) => void;
+  onPersonTypeChange?: (value: 'pf' | 'pj') => void;
+  onCnpjChange?: (value: string) => void;
+  onStateRegistrationChange?: (value: string) => void;
   onAddressChange?: (value: string) => void;
   onGenderChange?: (value: 'F' | 'M' | '') => void;
   onServicesChange?: (services: string[]) => void;
@@ -50,9 +53,10 @@ const Block = ({ icon, title, children }: { icon: React.ReactNode; title: string
   </section>
 );
 
-export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsappChange, onCpfChange, onRgChange, onAddressChange, onGenderChange, onServicesChange, onDownPaymentChange, onSave, saving }: Props) {
+export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsappChange, onCpfChange, onRgChange, onPersonTypeChange, onCnpjChange, onStateRegistrationChange, onAddressChange, onGenderChange, onServicesChange, onDownPaymentChange, onSave, saving }: Props) {
   const items = data.items || [];
   const selected = data.services || [];
+  const isPj = data.personType === 'pj';
 
   const [customTypes, setCustomTypes] = useState<ContractServiceType[]>([]);
   const [newService, setNewService] = useState('');
@@ -133,18 +137,22 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
 
   const pendencias = useMemo(() => {
     const list: string[] = [];
-    if (!data.clientName) list.push('Nome do contratante');
+    if (!data.clientName) list.push(isPj ? 'Razão social do contratante' : 'Nome do contratante');
     if (!data.whatsapp) list.push('WhatsApp do contratante');
-    if (!data.cpf && !data.rg) list.push('CPF ou RG do contratante');
+    if (isPj) {
+      if (!data.cnpj) list.push('CNPJ do contratante');
+    } else {
+      if (!data.cpf && !data.rg) list.push('CPF ou RG do contratante');
+    }
     if (!data.clientAddress) list.push('Endereço do contratante');
-    if (!data.clientGender) list.push('Sexo do contratante');
+    if (!isPj && !data.clientGender) list.push('Sexo do contratante');
     if (!data.eventType) list.push('Tipo de evento');
     if (!data.date) list.push('Data do evento');
     if (!data.city && !data.venue) list.push('Cidade ou local do evento');
     if (items.length === 0) list.push('Itens do orçamento');
     if (finalTotal <= 0) list.push('Valor do evento');
     return list;
-  }, [data, items.length, finalTotal]);
+  }, [data, items.length, finalTotal, isPj]);
 
   if (!eventId) {
     return (
@@ -186,18 +194,44 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
       )}
 
       <Block icon={<User size={12} />} title="Partes">
+        {onPersonTypeChange && (
+          <div className="mb-3">
+            <label className="block text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1.5">Tipo de contratante</label>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { value: 'pf' as const, label: 'Pessoa Física', icon: User, hint: 'CPF' },
+                { value: 'pj' as const, label: 'Pessoa Jurídica', icon: Building2, hint: 'CNPJ' },
+              ]).map(({ value, label, icon: Icon, hint }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onPersonTypeChange(value)}
+                  className={`flex items-center justify-center gap-2 px-2 py-2 rounded-lg border text-[11px] font-bold transition-colors ${
+                    isPj === (value === 'pj')
+                      ? 'border-[#CDFF00]/60 bg-[#CDFF00]/10 text-[#CDFF00]'
+                      : 'border-[#2d2d2d] bg-[#1a1a1a] text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  <Icon size={13} className="shrink-0" />
+                  <span className="truncate">{label}</span>
+                  <span className="text-[9px] opacity-70">({hint})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {onNameChange ? (
-          <EditableRow label="Nome do Contratante">
+          <EditableRow label={isPj ? 'Razão Social do Contratante' : 'Nome do Contratante'}>
             <input
               type="text"
               value={data.clientName || ''}
               onChange={e => onNameChange(e.target.value)}
-              placeholder="Nome do cliente do orçamento"
+              placeholder={isPj ? 'Razão social da empresa contratante' : 'Nome do cliente do orçamento'}
               className={inputClass}
             />
           </EditableRow>
         ) : (
-          <Row label="Contratante" value={data.clientName || '—'} />
+          <Row label={isPj ? 'Razão Social' : 'Contratante'} value={data.clientName || '—'} />
         )}
         {onWhatsappChange ? (
           <EditableRow label="WhatsApp do Contratante">
@@ -212,32 +246,66 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
         ) : (
           <Row label="WhatsApp" value={data.whatsapp || '—'} />
         )}
-        {onCpfChange ? (
-          <EditableRow label="CPF do Contratante">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={data.cpf || ''}
-              onChange={e => onCpfChange(e.target.value)}
-              placeholder="000.000.000-00"
-              className={inputClass}
-            />
-          </EditableRow>
+        {isPj ? (
+          <>
+            {onCnpjChange ? (
+              <EditableRow label="CNPJ do Contratante">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={data.cnpj || ''}
+                  onChange={e => onCnpjChange(e.target.value)}
+                  placeholder="00.000.000/0001-00"
+                  className={inputClass}
+                />
+              </EditableRow>
+            ) : (
+              <Row label="CNPJ" value={data.cnpj || '—'} />
+            )}
+            {onStateRegistrationChange ? (
+              <EditableRow label="Inscrição Estadual (opcional)">
+                <input
+                  type="text"
+                  value={data.stateRegistration || ''}
+                  onChange={e => onStateRegistrationChange(e.target.value)}
+                  placeholder="Ex: 123.456.789.000"
+                  className={inputClass}
+                />
+              </EditableRow>
+            ) : (
+              <Row label="Inscrição Estadual" value={data.stateRegistration || '—'} />
+            )}
+          </>
         ) : (
-          <Row label="CPF" value={data.cpf || '—'} />
-        )}
-        {onRgChange ? (
-          <EditableRow label="RG do Contratante">
-            <input
-              type="text"
-              value={data.rg || ''}
-              onChange={e => onRgChange(e.target.value)}
-              placeholder="Ex: 12.345.678-9 SSP/SP"
-              className={inputClass}
-            />
-          </EditableRow>
-        ) : (
-          <Row label="RG" value={data.rg || '—'} />
+          <>
+            {onCpfChange ? (
+              <EditableRow label="CPF do Contratante">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={data.cpf || ''}
+                  onChange={e => onCpfChange(e.target.value)}
+                  placeholder="000.000.000-00"
+                  className={inputClass}
+                />
+              </EditableRow>
+            ) : (
+              <Row label="CPF" value={data.cpf || '—'} />
+            )}
+            {onRgChange ? (
+              <EditableRow label="RG do Contratante">
+                <input
+                  type="text"
+                  value={data.rg || ''}
+                  onChange={e => onRgChange(e.target.value)}
+                  placeholder="Ex: 12.345.678-9 SSP/SP"
+                  className={inputClass}
+                />
+              </EditableRow>
+            ) : (
+              <Row label="RG" value={data.rg || '—'} />
+            )}
+          </>
         )}
         {onAddressChange ? (
           <EditableRow label="Endereço do Contratante">
@@ -252,7 +320,7 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
         ) : (
           <Row label="Endereço" value={data.clientAddress || '—'} />
         )}
-        {onGenderChange ? (
+        {!isPj && onGenderChange ? (
           <EditableRow label="Sexo do Contratante">
             <select
               value={data.clientGender || ''}
@@ -265,9 +333,9 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
               <option value="M">Masculino</option>
             </select>
           </EditableRow>
-        ) : (
+        ) : !isPj ? (
           <Row label="Sexo" value={data.clientGender === 'F' ? 'Feminino' : data.clientGender === 'M' ? 'Masculino' : '—'} />
-        )}
+        ) : null}
         <Row label="Cidade" value={data.city || '—'} />
         <Row label="Contratado" value={CONTRACTOR.name} />
         <Row label="CPF / RG" value={`${CONTRACTOR.cpf} / ${CONTRACTOR.rg}`} />

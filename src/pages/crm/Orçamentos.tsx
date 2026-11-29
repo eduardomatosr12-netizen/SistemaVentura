@@ -35,8 +35,13 @@ const EMPTY_LEAD: Partial<Lead> = {
   stage: 'Contrato Fechado', firstContact: '', closingDate: '',
   followUpReminder: '', address: '',
   notes: '', value: '', items: [],
-  cpf: '', rg: '', clientAddress: '', clientGender: '',
+  cpf: '', rg: '', personType: 'pf', cnpj: '', stateRegistration: '', clientAddress: '', clientGender: '',
 };
+
+const clientDocument = (lead: Lead): string =>
+  (lead.personType === 'pj' || (!lead.cpf && lead.cnpj))
+    ? (lead.cnpj || '—')
+    : (lead.cpf || '—');
 
 const EVENT_TYPES = [
   'Aniversário',
@@ -265,7 +270,7 @@ const CRMOrçamentos = () => {
   };
 
   const openEdit = (lead: Lead) => {
-    setCurrent({ ...lead, cpf: lead.cpf || '', rg: lead.rg || '', clientAddress: lead.clientAddress || '', clientGender: lead.clientGender || '' });
+    setCurrent({ ...lead, cpf: lead.cpf || '', rg: lead.rg || '', personType: lead.personType || (lead.cnpj && !lead.cpf ? 'pj' : 'pf'), cnpj: lead.cnpj || '', stateRegistration: lead.stateRegistration || '', clientAddress: lead.clientAddress || '', clientGender: lead.clientGender || '' });
     setIsOpen(true);
     if (lead.items && lead.items.length > 0) {
       const total = lead.items.reduce((sum, i) => sum + i.qtdAtual * i.valorUnit, 0);
@@ -380,6 +385,7 @@ const CRMOrçamentos = () => {
         lead.name?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q) ||
         lead.niche?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q) ||
         lead.cpf?.toLowerCase().includes(q) ||
+        lead.cnpj?.toLowerCase().includes(q) ||
         lead.clientAddress?.toLowerCase().includes(q)
       );
     }
@@ -413,7 +419,7 @@ const CRMOrçamentos = () => {
         switch (key) {
           case 'name': return lead.name?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q);
           case 'whatsapp': return lead.whatsapp?.toLowerCase().includes(q);
-          case 'cpf': return lead.cpf?.toLowerCase().includes(q);
+          case 'cpf': return lead.cpf?.toLowerCase().includes(q) || lead.cnpj?.toLowerCase().includes(q);
           case 'eventType': return lead.niche?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q);
           case 'date': return lead.firstContact?.startsWith(val);
           case 'city': return lead.address?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q);
@@ -506,7 +512,7 @@ const CRMOrçamentos = () => {
             <div className="space-y-3">
 {renderFilterField('name', 'Nome', 'text')}
             {renderFilterField('whatsapp', 'WhatsApp', 'text')}
-            {renderFilterField('cpf', 'CPF', 'text')}
+            {renderFilterField('cpf', 'CPF / CNPJ', 'text')}
             {renderFilterField('eventType', 'Tipo de Evento', 'text')}
             {renderFilterField('date', 'Data do Evento', 'date')}
             {renderFilterField('city', 'Cidade do Evento', 'text')}
@@ -621,7 +627,7 @@ const CRMOrçamentos = () => {
             <table className="w-full text-xs md:text-sm">
               <thead>
                 <tr className="border-b border-[#2d2d2d] bg-[#0a0a0a]">
-                  {['NOME', 'WHATSAPP', 'CPF', 'ENDEREÇO', 'VALOR', 'STATUS', 'AÇÕES'].map((h, i) => (
+                  {['NOME', 'WHATSAPP', 'CPF / CNPJ', 'ENDEREÇO', 'VALOR', 'STATUS', 'AÇÕES'].map((h, i) => (
                     <th key={h} className={`px-3 md:px-5 py-2 md:py-3.5 text-[10px] md:text-[11px] text-[#CDFF00] font-semibold uppercase tracking-wider whitespace-nowrap ${i >= 5 ? 'text-center' : 'text-left'}`}>
                       {h}
                     </th>
@@ -652,7 +658,7 @@ const CRMOrçamentos = () => {
                         <span className="text-[#CDFF00]">—</span>
                       )}
                     </td>
-                    <td className="px-3 md:px-5 py-2 md:py-4 text-neutral-400 text-xs md:text-sm whitespace-nowrap">{lead?.cpf || '—'}</td>
+                    <td className="px-3 md:px-5 py-2 md:py-4 text-neutral-400 text-xs md:text-sm whitespace-nowrap">{clientDocument(lead)}</td>
                     <td className="px-3 md:px-5 py-2 md:py-4 text-neutral-400 text-xs md:text-sm">
                       <div className="max-w-[220px] truncate" title={lead?.clientAddress || ''}>{lead?.clientAddress || '—'}</div>
                       {lead?.address && <div className="text-[10px] text-neutral-500 truncate">Evento em {lead.address}</div>}
@@ -711,8 +717,8 @@ const CRMOrçamentos = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-neutral-300">
-                    <span className="text-neutral-500 font-medium">CPF:</span>
-                    <span>{lead?.cpf || '—'}</span>
+                    <span className="text-neutral-500 font-medium">{lead?.personType === 'pj' || (!lead?.cpf && lead?.cnpj) ? 'CNPJ' : 'CPF'}:</span>
+                    <span>{clientDocument(lead)}</span>
                   </div>
                   <div className="flex items-start gap-2 text-xs text-neutral-300">
                     <span className="text-neutral-500 font-medium">Endereço:</span>
@@ -815,16 +821,41 @@ const CRMOrçamentos = () => {
                   </Field>
                 </div>
 
-                {/* Dados pessoais do contratante — disponíveis porque houve contrato. */}
+                {/* Dados do contratante — disponíveis porque houve contrato. */}
+                <Field label="TIPO DE CONTRATANTE">
+                  <select
+                    value={current.personType || (current.cnpj && !current.cpf ? 'pj' : 'pf')}
+                    onChange={e => updateField('personType', e.target.value)}
+                    className={`${inputCls} appearance-none cursor-pointer`}
+                  >
+                    <option value="pf">Pessoa Física (CPF)</option>
+                    <option value="pj">Pessoa Jurídica (CNPJ)</option>
+                  </select>
+                </Field>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                  <Field label="CPF">
-                    <input type="text" value={current.cpf || ''} onChange={e => updateField('cpf', e.target.value)}
-                      className={inputCls} placeholder="000.000.000-00" />
-                  </Field>
-                  <Field label="RG">
-                    <input type="text" value={current.rg || ''} onChange={e => updateField('rg', e.target.value)}
-                      className={inputCls} placeholder="00.000.000-0" />
-                  </Field>
+                  {(current.personType === 'pj' || (current.cnpj && !current.cpf)) ? (
+                    <>
+                      <Field label="CNPJ">
+                        <input type="text" value={current.cnpj || ''} onChange={e => updateField('cnpj', e.target.value)}
+                          className={inputCls} placeholder="00.000.000/0001-00" />
+                      </Field>
+                      <Field label="INSCRIÇÃO ESTADUAL">
+                        <input type="text" value={current.stateRegistration || ''} onChange={e => updateField('stateRegistration', e.target.value)}
+                          className={inputCls} placeholder="Ex: 123.456.789.000" />
+                      </Field>
+                    </>
+                  ) : (
+                    <>
+                      <Field label="CPF">
+                        <input type="text" value={current.cpf || ''} onChange={e => updateField('cpf', e.target.value)}
+                          className={inputCls} placeholder="000.000.000-00" />
+                      </Field>
+                      <Field label="RG">
+                        <input type="text" value={current.rg || ''} onChange={e => updateField('rg', e.target.value)}
+                          className={inputCls} placeholder="00.000.000-0" />
+                      </Field>
+                    </>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
@@ -832,17 +863,19 @@ const CRMOrçamentos = () => {
                     <input type="text" value={current.clientAddress || ''} onChange={e => updateField('clientAddress', e.target.value)}
                       className={inputCls} placeholder="Rua, número, bairro" />
                   </Field>
-                  <Field label="SEXO">
-                    <select
-                      value={current.clientGender || ''}
-                      onChange={e => updateField('clientGender', e.target.value)}
-                      className={`${inputCls} appearance-none cursor-pointer`}
-                    >
-                      <option value="">Não informado</option>
-                      <option value="F">Feminino</option>
-                      <option value="M">Masculino</option>
-                    </select>
-                  </Field>
+                  {(current.personType === 'pj' || (current.cnpj && !current.cpf)) ? null : (
+                    <Field label="SEXO">
+                      <select
+                        value={current.clientGender || ''}
+                        onChange={e => updateField('clientGender', e.target.value)}
+                        className={`${inputCls} appearance-none cursor-pointer`}
+                      >
+                        <option value="">Não informado</option>
+                        <option value="F">Feminino</option>
+                        <option value="M">Masculino</option>
+                      </select>
+                    </Field>
+                  )}
                 </div>
 
                 <Field label="CIDADE DO EVENTO">

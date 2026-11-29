@@ -771,6 +771,10 @@ export interface ContractData {
   whatsapp: string;
   cpf?: string;
   rg?: string;
+  /** Pessoa física (CPF) ou jurídica (CNPJ). */
+  personType?: 'pf' | 'pj';
+  cnpj?: string;
+  stateRegistration?: string;
   clientAddress?: string;
   clientGender?: 'F' | 'M' | '';
   eventType: string;
@@ -854,27 +858,40 @@ export function generateContractPDF(data: ContractData): void {
   const safeName = escapeHtml(data.clientName || 'Contratante');
   const safeCpf = escapeHtml(data.cpf || '');
   const safeRg = escapeHtml(data.rg || '');
+  const safeCnpj = escapeHtml(data.cnpj || '');
+  const safeStateRegistration = escapeHtml(data.stateRegistration || '');
   const safeCity = escapeHtml(data.city);
   const safeVenue = escapeHtml(data.venue || '');
   const safeClientAddress = escapeHtml(data.clientAddress || '');
   const safeEventType = escapeHtml(eventType);
   const safeNotas = escapeHtml(data.notes);
 
-  // Concordância de gênero com o contratante.
-  const genero = data.clientGender === 'F'
-    ? { nacional: 'brasileira', portador: 'portadora', domiciliado: 'domiciliada' }
-    : data.clientGender === 'M'
-      ? { nacional: 'brasileiro', portador: 'portador', domiciliado: 'domiciliado' }
-      : { nacional: 'brasileiro(a)', portador: 'portador(a)', domiciliado: 'domiciliado(a)' };
+  // Pessoa jurídica tem qualificação própria; pessoa física mantém a concordância de gênero.
+  const isPj = data.personType === 'pj';
+  const genero = isPj
+    ? { nacional: 'pessoa jurídica de direito privado', portador: 'inscrita', domiciliado: 'sediada' }
+    : data.clientGender === 'F'
+      ? { nacional: 'brasileira', portador: 'portadora', domiciliado: 'domiciliada' }
+      : data.clientGender === 'M'
+        ? { nacional: 'brasileiro', portador: 'portador', domiciliado: 'domiciliado' }
+        : { nacional: 'brasileiro(a)', portador: 'portador(a)', domiciliado: 'domiciliado(a)' };
 
   const docParts: string[] = [];
   if (safeCpf) docParts.push(`CPF sob o n.º ${safeCpf}`);
   if (safeRg) docParts.push(`RG sob o n.º ${safeRg}`);
-  const identidadeTermo = docParts.length > 0 ? `, ${genero.portador} do ${docParts.join(' e do ')}` : '';
+  const identidadeTermo = isPj
+    ? [
+        safeCnpj ? `inscrita no CNPJ sob o n.º ${safeCnpj}` : '',
+        safeStateRegistration ? `com Inscrição Estadual sob o n.º ${safeStateRegistration}` : '',
+      ].filter(Boolean).join(', ')
+    : docParts.length > 0
+      ? `${genero.portador} do ${docParts.join(' e do ')}`
+      : '';
+  const qualificacaoTermo = identidadeTermo ? `, ${identidadeTermo}` : '';
   const domicilioTermo = safeClientAddress
-    ? `, residente e ${genero.domiciliado} na ${safeClientAddress}${safeCity ? `, ${safeCity}` : ''}`
+    ? `, ${isPj ? '' : 'residente e '}${genero.domiciliado} na ${safeClientAddress}${safeCity ? `, ${safeCity}` : ''}`
     : safeCity
-      ? `, residente e ${genero.domiciliado} na cidade de ${safeCity}`
+      ? `, ${isPj ? '' : 'residente e '}${genero.domiciliado} na cidade de ${safeCity}`
       : '';
   const localTermo = safeVenue
     ? `em <strong>${safeVenue}</strong>${safeCity ? `, ${safeCity}` : ''}`
@@ -901,7 +918,7 @@ ${companyHeaderHtml('Contrato', `Emitido em ${dateStr}`)}
 
         <div class="parties">
           <div class="party">
-            <p><strong>CONTRATANTE:</strong> ${safeName}, ${genero.nacional}${identidadeTermo}${domicilioTermo}.</p>
+            <p><strong>CONTRATANTE:</strong> ${safeName}, ${genero.nacional}${qualificacaoTermo}${domicilioTermo}.</p>
           </div>
           <div class="party">
             <p><strong>CONTRATADO:</strong> ${CONTRACTOR.name}, brasileiro, portador do RG sob o n.º ${CONTRACTOR.rg}, e CPF sob o n.º ${CONTRACTOR.cpf}, residente e domiciliado na ${CONTRACTOR.address}.</p>

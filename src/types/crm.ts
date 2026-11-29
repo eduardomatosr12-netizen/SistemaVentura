@@ -32,9 +32,13 @@ export interface Lead {
   lastModifiedBy?: string;
   /** Evento do calendário que originou o contrato. */
   eventoId?: string;
-  /** Dados pessoais do contratante — só existem porque houve contrato. */
+  /** Dados do contratante — só existem porque houve contrato. */
   cpf?: string;
   rg?: string;
+  /** Pessoa física (CPF) ou jurídica (CNPJ). */
+  personType?: 'pf' | 'pj';
+  cnpj?: string;
+  stateRegistration?: string;
   clientAddress?: string;
   clientGender?: 'F' | 'M' | '';
 }
@@ -71,6 +75,10 @@ export interface CalendarEvent {
   clientPhone?: string;
   clientCpf?: string;
   clientRg?: string;
+  /** Pessoa física (CPF) ou jurídica (CNPJ) — padrão 'pf' para eventos antigos. */
+  clientPersonType?: 'pf' | 'pj';
+  clientCnpj?: string;
+  clientStateRegistration?: string;
   clientAddress?: string;
   clientGender?: 'F' | 'M' | '';
   contractServices?: string[];

@@ -110,8 +110,9 @@ const CRMDashboard = () => {
   const [, setCreateDate] = useState('');
   const [formData, setFormData] = useState({
     name: '', whatsapp: '',
-    // Dados pessoais do contratante — só existem a partir da emissão do contrato.
-    cpf: '', rg: '', clientAddress: '', clientGender: '' as 'F' | 'M' | '',
+    // Dados do contratante (PF ou PJ) — só existem a partir da emissão do contrato.
+    cpf: '', rg: '', personType: 'pf' as 'pf' | 'pj', cnpj: '', stateRegistration: '',
+    clientAddress: '', clientGender: '' as 'F' | 'M' | '',
     eventType: '', date: '', dateEnd: '', time: '', city: '', local: '', observacao: '',
     outroEventoType: '',
     status: 'orcamento' as CalendarEvent['status'],
@@ -237,6 +238,9 @@ const CRMDashboard = () => {
       whatsapp: formData.whatsapp || '',
       cpf: formData.cpf || '',
       rg: formData.rg || '',
+      personType: formData.personType,
+      cnpj: formData.cnpj || '',
+      stateRegistration: formData.stateRegistration || '',
       clientAddress: formData.clientAddress || undefined,
       clientGender: formData.clientGender,
       eventType: effectiveEventType || '',
@@ -329,7 +333,7 @@ const CRMDashboard = () => {
   const openCreateModal = (dateStr: string) => {
     setEditingEventId(null);
     setCreateDate(dateStr);
-    setFormData(prev => ({ ...prev, date: dateStr, dateEnd: '', eventType: '', city: '', local: '', cpf: '', rg: '', clientAddress: '', clientGender: '', observacao: '', outroEventoType: '', status: 'orcamento', orcamentoItems: [], desconto: 0, valor: 0, contractServices: [] }));
+    setFormData(prev => ({ ...prev, date: dateStr, dateEnd: '', eventType: '', city: '', local: '', cpf: '', rg: '', personType: 'pf', cnpj: '', stateRegistration: '', clientAddress: '', clientGender: '', observacao: '', outroEventoType: '', status: 'orcamento', orcamentoItems: [], desconto: 0, valor: 0, contractServices: [] }));
     setOrcSearch('');
     setOrcSearchOpen(false);
     setShowCreateItemForm(false);
@@ -349,11 +353,29 @@ const CRMDashboard = () => {
         ? formData.outroEventoType.trim()
         : formData.eventType;
 
+      const isPj = formData.personType === 'pj';
+      // Só os campos do tipo escolhido são gravados, para não deixar dados
+      // de CPF e CNPJ misturados no mesmo contratante.
+      const documentFields = isPj
+        ? {
+            clientCpf: '',
+            clientRg: '',
+            clientGender: '',
+            clientCnpj: formData.cnpj,
+            clientStateRegistration: formData.stateRegistration,
+          }
+        : {
+            clientCpf: formData.cpf,
+            clientRg: formData.rg,
+            clientGender: formData.clientGender,
+            clientCnpj: '',
+            clientStateRegistration: '',
+          };
+
       const eventFieldsToSave: Partial<CalendarEvent> = {
-        clientCpf: formData.cpf,
-        clientRg: formData.rg,
+        ...documentFields,
+        clientPersonType: formData.personType,
         clientAddress: formData.clientAddress,
-        clientGender: formData.clientGender,
         contractServices: formData.contractServices,
       };
       // Garante que os campos obrigatórios do evento (title/date/client)
@@ -383,10 +405,13 @@ const CRMDashboard = () => {
         items: formData.orcamentoItems,
         valorTotal: total,
         desconto: formData.desconto,
-        clientCpf: formData.cpf,
-        clientRg: formData.rg,
+        clientCpf: isPj ? '' : formData.cpf,
+        clientRg: isPj ? '' : formData.rg,
+        personType: formData.personType,
+        cnpj: isPj ? formData.cnpj : '',
+        stateRegistration: isPj ? formData.stateRegistration : '',
         clientAddress: formData.clientAddress,
-        clientGender: formData.clientGender,
+        clientGender: isPj ? '' : formData.clientGender,
       }, { contractServices: formData.contractServices });
 
       await updateEvent(eventId, { clientId });
@@ -454,6 +479,9 @@ const CRMDashboard = () => {
       whatsapp: event.clientPhone || '',
       cpf: event.clientCpf || '',
       rg: event.clientRg || '',
+      personType: event.clientPersonType || (event.clientCnpj ? 'pj' : 'pf'),
+      cnpj: event.clientCnpj || '',
+      stateRegistration: event.clientStateRegistration || '',
       clientAddress: event.clientAddress || '',
       clientGender: event.clientGender || '',
       eventType: isCustomType ? 'Outros' : eventTypeValue,
@@ -1325,6 +1353,12 @@ event.status === 'evento_confirmado' ? 'bg-[#3b82f6] text-white' :
                         <span className="text-white">{event.clientCpf}</span>
                       </div>
                     )}
+                    {event.clientCnpj && (
+                      <div>
+                        <span className="text-neutral-500">CNPJ:</span>{' '}
+                        <span className="text-white">{event.clientCnpj}</span>
+                      </div>
+                    )}
                     {event.eventType && (
                       <div>
                         <span className="text-neutral-500">Tipo:</span>{' '}
@@ -1435,6 +1469,15 @@ event.status === 'evento_confirmado' ? 'bg-[#3b82f6] text-white' :
                   onWhatsappChange={value => setFormData(prev => ({ ...prev, whatsapp: value }))}
                   onCpfChange={value => setFormData(prev => ({ ...prev, cpf: value }))}
                   onRgChange={value => setFormData(prev => ({ ...prev, rg: value }))}
+                  onPersonTypeChange={value => setFormData(prev => ({
+                    ...prev,
+                    personType: value,
+                    ...(value === 'pj'
+                      ? { cpf: '', rg: '', clientGender: '' }
+                      : { cnpj: '', stateRegistration: '' }),
+                  }))}
+                  onCnpjChange={value => setFormData(prev => ({ ...prev, cnpj: value }))}
+                  onStateRegistrationChange={value => setFormData(prev => ({ ...prev, stateRegistration: value }))}
                   onAddressChange={value => setFormData(prev => ({ ...prev, clientAddress: value }))}
                   onGenderChange={value => setFormData(prev => ({ ...prev, clientGender: value }))}
                   onServicesChange={services => setFormData(prev => ({ ...prev, contractServices: services }))}

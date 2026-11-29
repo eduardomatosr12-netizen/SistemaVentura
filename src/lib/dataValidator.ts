@@ -213,6 +213,9 @@ export interface EventInput {
   clientPhone?: string;
   clientCpf?: string;
   clientRg?: string;
+  clientPersonType?: 'pf' | 'pj';
+  clientCnpj?: string;
+  clientStateRegistration?: string;
   clientAddress?: string;
   clientGender?: 'F' | 'M' | '';
   eventType?: string;
@@ -272,6 +275,24 @@ export const validateAndCleanEvent = (data: unknown): ValidationResult<EventInpu
   const clientRg = validateString(normalizedData?.clientRg, 'clientRg', false, true);
   if (clientRg && !clientRg.startsWith('clientRg:')) cleaned.clientRg = clientRg;
   else if (clientRg) errors.push(clientRg);
+
+  const clientPersonType = validateString(normalizedData?.clientPersonType, 'clientPersonType', false, true);
+  if (clientPersonType === 'pf' || clientPersonType === 'pj') {
+    cleaned.clientPersonType = clientPersonType;
+  } else if (clientPersonType && !clientPersonType.startsWith('clientPersonType:')) {
+    errors.push('clientPersonType: deve ser "pf" ou "pj"');
+  } else if (clientPersonType) {
+    errors.push(clientPersonType);
+  }
+
+  const clientCnpj = validateString(normalizedData?.clientCnpj, 'clientCnpj', false, true);
+  if (clientCnpj && !clientCnpj.startsWith('clientCnpj:')) cleaned.clientCnpj = clientCnpj;
+  else if (clientCnpj) errors.push(clientCnpj);
+
+  const clientStateRegistration = validateString(normalizedData?.clientStateRegistration, 'clientStateRegistration', false, true);
+  if (clientStateRegistration && !clientStateRegistration.startsWith('clientStateRegistration:')) {
+    cleaned.clientStateRegistration = clientStateRegistration;
+  } else if (clientStateRegistration) errors.push(clientStateRegistration);
 
   const clientAddress = validateString(normalizedData?.clientAddress, 'clientAddress', false, true);
   if (clientAddress && !clientAddress.startsWith('clientAddress:')) cleaned.clientAddress = clientAddress;

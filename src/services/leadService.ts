@@ -145,7 +145,7 @@ export type ContractClientSource = Pick<
   CalendarEvent,
   'id' | 'client' | 'clientPhone' | 'eventType' | 'date' | 'city' | 'description'
 > &
-  Pick<CalendarEvent, 'clientCpf' | 'clientRg' | 'clientAddress' | 'clientGender' | 'valorTotal' | 'desconto' | 'items'>;
+  Pick<CalendarEvent, 'clientCpf' | 'clientRg' | 'clientPersonType' | 'clientCnpj' | 'clientStateRegistration' | 'clientAddress' | 'clientGender' | 'valorTotal' | 'desconto' | 'items'>;
 
 const formatBRL = (value: number): string =>
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -183,6 +183,9 @@ export const saveContractClient = async (
     eventoId: event.id,
     cpf: event.clientCpf || '',
     rg: event.clientRg || '',
+    personType: event.clientPersonType || (event.clientCnpj ? 'pj' : 'pf'),
+    cnpj: event.clientCnpj || '',
+    stateRegistration: event.clientStateRegistration || '',
     clientAddress: event.clientAddress || '',
     clientGender: event.clientGender || '',
   };
