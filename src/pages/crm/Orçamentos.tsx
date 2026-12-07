@@ -859,9 +859,9 @@ const CRMOrçamentos = () => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
-                  <Field label="ENDEREÇO">
+                  <Field label="ENDEREÇO DO CONTRATANTE (RESIDÊNCIA)">
                     <input type="text" value={current.clientAddress || ''} onChange={e => updateField('clientAddress', e.target.value)}
-                      className={inputCls} placeholder="Rua, número, bairro" />
+                      className={inputCls} placeholder="Rua, número, bairro, cidade/UF" />
                   </Field>
                   {(current.personType === 'pj' || (current.cnpj && !current.cpf)) ? null : (
                     <Field label="SEXO">

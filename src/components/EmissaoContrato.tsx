@@ -308,12 +308,12 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
           </>
         )}
         {onAddressChange ? (
-          <EditableRow label="Endereço do Contratante">
+          <EditableRow label="Endereço do Contratante (residência)">
             <input
               type="text"
               value={data.clientAddress || ''}
               onChange={e => onAddressChange(e.target.value)}
-              placeholder="Ex: Rua Henrique Dias, nº 274"
+              placeholder="Ex: Rua Henrique Dias, nº 274, Centro, Garanhuns (PE)"
               className={inputClass}
             />
           </EditableRow>
@@ -336,7 +336,6 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
         ) : !isPj ? (
           <Row label="Sexo" value={data.clientGender === 'F' ? 'Feminino' : data.clientGender === 'M' ? 'Masculino' : '—'} />
         ) : null}
-        <Row label="Cidade" value={data.city || '—'} />
         <Row label="Contratado" value={CONTRACTOR.name} />
         <Row label="CPF / RG" value={`${CONTRACTOR.cpf} / ${CONTRACTOR.rg}`} />
       </Block>

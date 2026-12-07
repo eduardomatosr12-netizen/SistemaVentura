@@ -888,11 +888,10 @@ export function generateContractPDF(data: ContractData): void {
       ? `${genero.portador} do ${docParts.join(' e do ')}`
       : '';
   const qualificacaoTermo = identidadeTermo ? `, ${identidadeTermo}` : '';
+  // Endereço do contratante é o domicílio dele (independente do local do evento).
   const domicilioTermo = safeClientAddress
-    ? `, ${isPj ? '' : 'residente e '}${genero.domiciliado} na ${safeClientAddress}${safeCity ? `, ${safeCity}` : ''}`
-    : safeCity
-      ? `, ${isPj ? '' : 'residente e '}${genero.domiciliado} na cidade de ${safeCity}`
-      : '';
+    ? `, ${isPj ? '' : 'residente e '}${genero.domiciliado} em ${safeClientAddress}`
+    : '';
   const localTermo = safeVenue
     ? `em <strong>${safeVenue}</strong>${safeCity ? `, ${safeCity}` : ''}`
     : safeCity
