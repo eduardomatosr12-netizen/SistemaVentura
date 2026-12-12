@@ -792,16 +792,36 @@ export interface ContractData {
   downPaymentType?: 'percent' | 'fixed';
 }
 
-/** Serviço principal da empresa, usado quando nenhum foi selecionado. */
-export const DEFAULT_CONTRACT_SERVICES = ['Iluminação Cênica'];
+/**
+ * Normaliza os serviços marcados na aba "Emissão do Contrato" preservando a
+ * ordem em que foram selecionados. Itens vazios e repetidos são descartados.
+ */
+export function getSelectedContractServices(services: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const selected: string[] = [];
+
+  for (const service of services || []) {
+    const name = service.trim();
+    if (!name) continue;
+
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    selected.push(name);
+  }
+
+  return selected;
+}
 
 /**
- * Monta o trecho "serviços de X, de Y e de Z" da Cláusula 1ª.
+ * Monta o trecho "serviços de X, de Y e de Z" da Cláusula 1ª a partir dos
+ * serviços efetivamente marcados. Nenhum serviço é adicionado por padrão.
  * Iluminação cênica é a única que carrega a contagem de pontos de luz.
  */
 export function buildServicesTerm(services: string[] | undefined, pontosLuz: number): string {
-  const selected = (services || []).map(s => s.trim()).filter(Boolean);
-  const names = selected.length > 0 ? selected : DEFAULT_CONTRACT_SERVICES;
+  const names = getSelectedContractServices(services);
+  if (names.length === 0) return 'a prestação dos serviços contratados';
 
   const isLighting = (name: string) => /^ilumina[cç][aã]o/i.test(name.trim());
   const phrases = names.map(name => {
@@ -820,10 +840,9 @@ export function buildServicesTerm(services: string[] | undefined, pontosLuz: num
   return `serviços de ${first}${tail}`;
 }
 
-/** Lista os serviços para legendas e descrições, no formato "X • Y". */
+/** Lista os serviços selecionados, na ordem de seleção, para legendas/descrições. */
 export function formatServicesList(services: string[] | undefined): string[] {
-  const selected = (services || []).map(s => s.trim()).filter(Boolean);
-  return selected.length > 0 ? selected : DEFAULT_CONTRACT_SERVICES;
+  return getSelectedContractServices(services);
 }
 
 export function generateContractPDF(data: ContractData): void {
@@ -851,9 +870,12 @@ export function generateContractPDF(data: ContractData): void {
   const entradaPct = finalTotal > 0 ? Math.round((entrada / finalTotal) * 100) : 0;
   const restantePct = 100 - entradaPct;
 
-  const servicesTerm = escapeHtml(buildServicesTerm(data.services, pontosLuz));
-  const servicesSubtitle = formatServicesList(data.services).map(escapeHtml).join(' • ');
-  const servicesParenthetical = escapeHtml(formatServicesList(data.services).join(', ').toLowerCase());
+  // O contrato é montado somente com os serviços marcados na aba de emissão,
+  // na ordem em que foram selecionados.
+  const selectedServices = getSelectedContractServices(data.services);
+  const servicesTerm = escapeHtml(buildServicesTerm(selectedServices, pontosLuz));
+  const servicesSubtitle = selectedServices.map(escapeHtml).join(' • ');
+  const servicesParenthetical = escapeHtml(selectedServices.join(', ').toLowerCase());
 
   const safeName = escapeHtml(data.clientName || 'Contratante');
   const safeCpf = escapeHtml(data.cpf || '');
@@ -913,7 +935,7 @@ ${companyHeaderHtml('Contrato', `Emitido em ${dateStr}`)}
 
       <div class="content">
         <div class="contract-title">Contrato de Prestação de Serviços</div>
-        <div class="contract-subtitle">${servicesSubtitle}</div>
+        ${servicesSubtitle ? `<div class="contract-subtitle">${servicesSubtitle}</div>` : ''}
 
         <div class="parties">
           <div class="party">
@@ -938,7 +960,7 @@ ${companyHeaderHtml('Contrato', `Emitido em ${dateStr}`)}
           <div class="section-title">Das Obrigações</div>
           <div class="clause">
             <p>Cláusula 2ª. O CONTRATADO se responsabiliza por sua presença no dia e local do evento, para fazer montagem dos serviços contratados no ato desse contrato, salvo as situações de caso fortuito ou força maior, que impeçam de comparecer no evento.</p>
-            <p>Parágrafo Primeiro. O CONTRATADO se responsabiliza pela montagem e operação dos serviços contratados (${servicesParenthetical}) para a realização da mesma.</p>
+            <p>Parágrafo Primeiro. O CONTRATADO se responsabiliza pela montagem e operação dos serviços contratados${servicesParenthetical ? ` (${servicesParenthetical})` : ''} para a realização da mesma.</p>
           </div>
         </div>
 

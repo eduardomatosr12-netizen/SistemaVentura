@@ -56,6 +56,7 @@ const Block = ({ icon, title, children }: { icon: React.ReactNode; title: string
 export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsappChange, onCpfChange, onRgChange, onPersonTypeChange, onCnpjChange, onStateRegistrationChange, onAddressChange, onGenderChange, onServicesChange, onDownPaymentChange, onSave, saving }: Props) {
   const items = data.items || [];
   const selected = data.services || [];
+  const selectedServiceNames = formatServicesList(data.services);
   const isPj = data.personType === 'pj';
 
   const [customTypes, setCustomTypes] = useState<ContractServiceType[]>([]);
@@ -176,7 +177,9 @@ export default function EmissaoContrato({ eventId, data, onNameChange, onWhatsap
     <div className="space-y-4">
       <div className="bg-[#1a1a1a] border border-[#2d2d2d] rounded-lg p-4 text-center">
         <p className="text-[9px] font-black uppercase tracking-widest text-[#CDFF00]">Contrato de Prestação de Serviços</p>
-        <p className="text-lg font-black text-white tracking-tight leading-tight">Iluminação Cênica</p>
+        <p className="text-lg font-black text-white tracking-tight leading-tight break-words">
+          {selectedServiceNames.length > 0 ? selectedServiceNames.join(' • ') : 'Serviços contratados'}
+        </p>
         <p className="text-[10px] text-neutral-500 mt-1">
           Emitido em {new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
         </p>
